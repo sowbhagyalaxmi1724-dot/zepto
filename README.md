@@ -21,12 +21,13 @@ zepto-ai-platform/
 │   ├── run_all.py          # Master script to run all components
 │   ├── requirements.txt    # Python dependencies
 │   └── README.md          # Module documentation
-├── analytics/              # Analytics and ML pipeline
-│   ├── data_profiler.py    # Statistical data profiling
-│   ├── feature_engineering.py  # Feature creation and transformation
-│   ├── model_builder.py    # ML model training and evaluation
-│   ├── eda_visualization.py # Exploratory data analysis
-│   ├── analytics_pipeline.py  # Pipeline orchestration
+├── analytics/              # Titanic dataset analytics pipeline
+│   ├── 01_eda.py          # EDA and data cleaning (Part A)
+│   ├── 02_modeling.py     # Predictive modeling (Part B)
+│   ├── titanic.csv        # Original dataset (offline fallback)
+│   ├── titanic_cleaned.csv # Cleaned dataset
+│   ├── titanic_pipeline.joblib # Saved complete pipeline
+│   ├── *.png              # Visualization plots
 │   ├── requirements.txt    # Python dependencies
 │   └── README.md          # Module documentation
 ├── support_assistant/      # GenAI support assistant
@@ -69,29 +70,36 @@ python run_all.py  # Runs pipeline + SQL queries + join comparison
 ```
 
 ### 2. Analytics Module (`/analytics`)
-**Purpose**: Profile and model customer-style data end-to-end.
+**Purpose**: Comprehensive Titanic dataset analysis with EDA and predictive modeling.
 
 **Key Features**:
-- Comprehensive data profiling with statistical analysis
-- Exploratory data analysis with visualizations
-- Feature engineering for predictive modeling
-- Multiple ML algorithms (Random Forest, Gradient Boosting, Logistic Regression, Decision Tree)
-- Hyperparameter tuning with GridSearchCV
-- Robust evaluation with cross-validation
+- Two-stage pipeline: EDA (01_eda.py) → Modeling (02_modeling.py)
+- Single dataset load via seaborn with offline CSV fallback
+- Threshold-based missing value handling (5%, 30% rules)
+- Univariate/bivariate/multivariate analysis with written interpretations
+- Three classifiers: Logistic Regression, Decision Tree, Random Forest
+- Full evaluation suite: confusion matrix, accuracy, precision, recall, F1, ROC/AUC
+- Imbalance handling comparison: baseline vs class_weight vs SMOTE
+- GridSearchCV hyperparameter tuning with OOB score
+- Regression side-task: fare prediction with heteroscedasticity analysis
+- Complete pipeline persistence with joblib
 
 **Design Decisions**:
-- **Data Source**: Consumes data from data_pipeline SQLite database
-- **Modeling Task**: Binary classification (high vs low price prediction)
-- **Algorithms**: Diverse set to compare different approaches
-- **Evaluation**: Accuracy, cross-validation, and comprehensive metrics
-- **Visualization**: matplotlib/seaborn for publication-ready plots
+- **Data Source**: Titanic dataset via seaborn (sns.load_dataset('titanic'))
+- **Pipeline Structure**: Sequential stages ensure data consistency (single load)
+- **Missing Value Strategy**: Under 5% drop rows, 5-30% impute, over 30% drop column
+- **Preprocessing**: Fit on training data only, transform on test data (no leakage)
+- **Algorithms**: Logistic Regression, Decision Tree, Random Forest for comparison
+- **Evaluation**: Comprehensive metrics with written interpretations
 
 **Run Instructions**:
 ```bash
 cd analytics
 pip install -r requirements.txt
-# Note: Ensure data_pipeline has been run first
-python analytics_pipeline.py  # Run complete analytics pipeline
+# Stage 1: EDA and data cleaning
+python 01_eda.py
+# Stage 2: Predictive modeling
+python 02_modeling.py
 ```
 
 ### 3. Support Assistant Module (`/support_assistant`)
@@ -148,10 +156,11 @@ cd data_pipeline
 pip install -r requirements.txt
 python books_pipeline.py
 
-# 2. Run analytics pipeline (uses data from step 1)
+# 2. Run analytics pipeline (independent Titanic analysis)
 cd ../analytics
 pip install -r requirements.txt
-python analytics_pipeline.py
+python 01_eda.py
+python 02_modeling.py
 
 # 3. Run support assistant (independent module)
 cd ../support_assistant
@@ -162,15 +171,15 @@ python qa_system.py
 ## Design Decisions Summary
 
 ### Cross-Module Integration
-The modules are designed to work together as one coherent platform:
-- **Data Pipeline** creates the foundational data store
-- **Analytics** consumes data from the pipeline for ML modeling
-- **Support Assistant** is independent but demonstrates GenAI capabilities
+The modules demonstrate different AI/ML capabilities:
+- **Data Pipeline** demonstrates data engineering with web scraping and relational storage
+- **Analytics** demonstrates end-to-end ML workflow with Titanic dataset analysis
+- **Support Assistant** demonstrates GenAI capabilities with RAG architecture
 
 ### Technology Stack
 All modules use free, open-source tools:
 - **Data Pipeline**: requests, BeautifulSoup, pandas, SQLAlchemy, SQLite
-- **Analytics**: pandas, scikit-learn, matplotlib, seaborn, XGBoost, LightGBM
+- **Analytics**: pandas, scikit-learn, matplotlib, seaborn, imbalanced-learn, joblib
 - **Support Assistant**: sentence-transformers, FAISS, numpy
 
 ### No Paid Services
@@ -182,13 +191,11 @@ Every external service used has a free path:
 
 ### Data Flow Architecture
 ```
-Raw Data (Web/API)
+Data Pipeline: Web Scraping → Cleaning → Relational Storage (SQLite)
     ↓
-Data Pipeline → Clean Relational Store (SQLite)
+Analytics: Titanic Dataset → EDA → Modeling → Evaluation (Independent)
     ↓
-Analytics → Profiling, EDA, Feature Engineering, ML Models
-    ↓
-Support Assistant (Independent) → RAG-based Policy Q&A
+Support Assistant: RAG Architecture → Vector Search → Q&A (Independent)
 ```
 
 ## Key Features by Module
@@ -203,11 +210,13 @@ Support Assistant (Independent) → RAG-based Policy Q&A
 - **Modularity**: Each component can run independently
 
 ### Analytics
-- **Profiling**: Statistical analysis of all features
-- **EDA**: Comprehensive visualizations and insights
-- **Feature Engineering**: Domain-specific feature creation
-- **Modeling**: Multiple algorithms with hyperparameter tuning
-- **Evaluation**: Robust cross-validation and test set evaluation
+- **EDA**: Univariate/bivariate/multivariate analysis with written interpretations
+- **Missing Value Handling**: Threshold-based strategy (5%, 30% rules)
+- **Modeling**: Three classifiers with full evaluation suite
+- **Imbalance Handling**: Baseline vs class_weight vs SMOTE comparison
+- **Hyperparameter Tuning**: GridSearchCV with OOB score
+- **Regression**: Fare prediction with heteroscedasticity analysis
+- **Pipeline Persistence**: Complete pipeline saved with joblib
 
 ### Support Assistant
 - **RAG Architecture**: Grounded answers from actual documents
@@ -226,13 +235,16 @@ Support Assistant (Independent) → RAG-based Policy Q&A
 - `data_pipeline/books_data.db` - SQLite database with two-table PK/FK schema
 
 ### Analytics Outputs
-- `analytics/data_profiles.json` - Profiling statistics
-- `analytics/eda_report.json` - EDA insights
-- `analytics/engineered_*.csv` - Engineered features
-- `analytics/model_*.joblib` - Trained models
-- `analytics/model_performance.json` - Evaluation metrics
-- `analytics/model_comparison.csv` - Model comparison
-- `analytics/*.png` - Visualization plots
+- `analytics/titanic.csv` - Original dataset (offline fallback)
+- `analytics/titanic_cleaned.csv` - Cleaned dataset
+- `analytics/titanic_pipeline.joblib` - Complete fitted pipeline
+- `analytics/univariate_analysis.png` - Age and fare distributions
+- `analytics/correlation_heatmap.png` - 6×6 correlation matrix
+- `analytics/multivariate_data_story.png` - 4 survival analysis charts
+- `analytics/standardization_comparison.png` - Before/after standardization
+- `analytics/decision_tree.png` - Decision tree visualization
+- `analytics/roc_curves.png` - ROC curves comparison
+- `analytics/residual_plot.png` - Regression residual plot
 
 ### Support Assistant Outputs
 - `support_assistant/chunks.json` - Document chunks
