@@ -39,7 +39,10 @@ class ProductScraper:
             # Limit results as specified
             products = products[:limit]
             
-            print(f"Successfully scraped {len(products)} products")
+            # Add metadata about the scrape
+            print(f"Successfully scraped {len(products)} products from {self.base_url}")
+            print(f"Scrape timestamp: {time.strftime('%Y-%m-%d %H:%M:%S')}")
+            
             return products
             
         except requests.RequestException as e:
