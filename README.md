@@ -11,11 +11,14 @@ This is a comprehensive end-to-end AI/ML platform built for Zepto's analytics gu
 ## Project Structure
 ```
 zepto-ai-platform/
-├── data_pipeline/          # Data engineering pipeline
-│   ├── scraper.py          # Web scraping module
-│   ├── cleaner.py          # Data cleaning and validation
-│   ├── database.py         # Relational database storage
-│   ├── pipeline.py         # Pipeline orchestration
+├── data_pipeline/          # Books data engineering pipeline
+│   ├── books_scraper.py    # Web scraping module for books.toscrape.com
+│   ├── books_cleaner.py    # Data cleaning and validation
+│   ├── books_database.py   # Relational database storage (PK/FK schema)
+│   ├── books_pipeline.py   # Pipeline orchestration
+│   ├── sql_queries.py      # SQL queries demonstration
+│   ├── join_comparison.py  # pd.read_sql vs pd.merge comparison
+│   ├── run_all.py          # Master script to run all components
 │   ├── requirements.txt    # Python dependencies
 │   └── README.md          # Module documentation
 ├── analytics/              # Analytics and ML pipeline
@@ -39,25 +42,30 @@ zepto-ai-platform/
 ## Module Overview
 
 ### 1. Data Pipeline Module (`/data_pipeline`)
-**Purpose**: Transform raw scraped data into a clean relational store.
+**Purpose**: Transform raw scraped book data into a clean relational store with two-table PK/FK schema.
 
 **Key Features**:
-- Scrapes e-commerce data from FakeStoreAPI (free, no authentication)
+- Scrapes book data from books.toscrape.com (free, no authentication)
+- Extracts: title, price_gbp, rating (1-5), in_stock (bool), price_inr (calculated)
 - Cleans and validates data with comprehensive quality checks
-- Stores data in SQLite database with proper schema and constraints
+- Stores data in SQLite database with two-table PK/FK schema (categories → books)
 - Modular design with separate scraping, cleaning, and storage components
 
 **Design Decisions**:
-- **Data Source**: FakeStoreAPI - free public API providing realistic e-commerce data
+- **Data Source**: books.toscrape.com (http://books.toscrape.com/) - free public website designed for web scraping practice
+- **Exchange Rate**: Fixed rate 1 GBP = 105.50 INR (project-defined constant with no date reference)
 - **Storage**: SQLite - self-contained, no external database setup required
+- **Schema**: Two-table PK/FK architecture with categories (parent) and books (child) tables
 - **Architecture**: Modular components that can run independently
-- **Data Quality**: Comprehensive validation, duplicate removal, null handling
+- **Data Quality**: Comprehensive validation, duplicate removal, null handling, type checking
 
 **Run Instructions**:
 ```bash
 cd data_pipeline
 pip install -r requirements.txt
-python pipeline.py  # Run complete pipeline
+python books_pipeline.py  # Run complete books pipeline
+# OR run everything in one command:
+python run_all.py  # Runs pipeline + SQL queries + join comparison
 ```
 
 ### 2. Analytics Module (`/analytics`)
@@ -138,7 +146,7 @@ Each module has its own requirements.txt in its directory. Install dependencies 
 # 1. Run data pipeline (creates database)
 cd data_pipeline
 pip install -r requirements.txt
-python pipeline.py
+python books_pipeline.py
 
 # 2. Run analytics pipeline (uses data from step 1)
 cd ../analytics
@@ -167,7 +175,7 @@ All modules use free, open-source tools:
 
 ### No Paid Services
 Every external service used has a free path:
-- FakeStoreAPI: Completely free, no authentication required
+- books.toscrape.com: Completely free website for web scraping practice, no authentication required
 - sentence-transformers: Open-source, Apache 2.0 licensed
 - FAISS: Open-source, MIT licensed
 - All other libraries: Open-source with permissive licenses
@@ -186,9 +194,11 @@ Support Assistant (Independent) → RAG-based Policy Q&A
 ## Key Features by Module
 
 ### Data Pipeline
-- **Scraping**: Robust web scraping with error handling
+- **Scraping**: Robust web scraping from books.toscrape.com with error handling
 - **Cleaning**: Comprehensive data validation and quality checks
-- **Storage**: Relational database with proper schema and indexes
+- **Storage**: Two-table PK/FK relational database with proper schema and indexes
+- **SQL Queries**: 6 queries demonstrating various SQL clauses and JOIN operations
+- **Join Comparison**: Demonstrates equivalence between pd.read_sql() and pd.merge()
 - **Reproducibility**: All intermediate data saved
 - **Modularity**: Each component can run independently
 
@@ -209,9 +219,11 @@ Support Assistant (Independent) → RAG-based Policy Q&A
 ## Output Files
 
 ### Data Pipeline Outputs
-- `data_pipeline/raw_*.json` - Raw scraped data
-- `data_pipeline/clean_*.csv` - Cleaned data
-- `data_pipeline/zepto_data.db` - SQLite database
+- `data_pipeline/raw_books.json` - Raw scraped book data
+- `data_pipeline/raw_categories.json` - Raw scraped categories
+- `data_pipeline/clean_books.csv` - Cleaned book data
+- `data_pipeline/clean_categories.csv` - Cleaned category data
+- `data_pipeline/books_data.db` - SQLite database with two-table PK/FK schema
 
 ### Analytics Outputs
 - `analytics/data_profiles.json` - Profiling statistics
@@ -237,18 +249,22 @@ git init
 git add .
 git commit -m "Initial commit: Complete project structure"
 
-# Create feature branch
-git checkout -b feature/analytics-enhancement
+# Create feature branch for books pipeline
+git checkout -b feature/books-pipeline
 
-# Make commits on feature branch
-git add .
-git commit -m "Add advanced feature engineering"
-git add .
-git commit -m "Implement ensemble modeling"
+# Make commits on feature branch (at least 2 commits required)
+git add data_pipeline/books_scraper.py data_pipeline/books_cleaner.py
+git commit -m "Add books scraper and cleaner modules"
+
+git add data_pipeline/books_database.py data_pipeline/books_pipeline.py
+git commit -m "Add database module and pipeline orchestration"
+
+git add data_pipeline/sql_queries.py data_pipeline/join_comparison.py
+git commit -m "Add SQL queries and join comparison"
 
 # Merge back to main
 git checkout main
-git merge feature/analytics-enhancement
+git merge feature/books-pipeline
 
 # View commit history
 git log --graph --all

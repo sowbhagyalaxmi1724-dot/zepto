@@ -1,35 +1,34 @@
 """
-Main Pipeline Orchestration for Zepto Data Pipeline
-Coordinates scraping, cleaning, and database storage.
+Main Pipeline Orchestration for Books Data Pipeline
+Coordinates scraping, cleaning, and database storage for books.toscrape.com.
 """
 
 import argparse
 import os
 import sys
-from scraper import ProductScraper
-from cleaner import DataCleaner
-from database import DatabaseManager
+from books_scraper import BooksScraper, main as scraper_main
+from books_cleaner import BooksCleaner, main as cleaner_main
+from books_database import BooksDatabaseManager, main as db_main
 
 
 def run_pipeline(scrape: bool = True, clean: bool = True, store: bool = True):
     """
-    Run the complete data pipeline.
+    Run the complete books data pipeline.
     
     Args:
         scrape: Whether to run the scraper
         clean: Whether to run the cleaner
         store: Whether to store in database
     """
-    print("=== Starting Zepto Data Pipeline ===\n")
+    print("=== Starting Books Data Pipeline ===\n")
     
     # Step 1: Scraping
     if scrape:
-        print("Step 1: Scraping raw data...")
-        scraper = ProductScraper()
-        products, categories, users = scraper.main()
+        print("Step 1: Scraping raw data from books.toscrape.com...")
+        books, categories = scraper_main()
         
-        if not products:
-            print("ERROR: No products scraped. Exiting.")
+        if not books:
+            print("ERROR: No books scraped. Exiting.")
             return False
     else:
         print("Step 1: Skipping scraping (using existing data)")
@@ -37,21 +36,14 @@ def run_pipeline(scrape: bool = True, clean: bool = True, store: bool = True):
     # Step 2: Cleaning
     if clean:
         print("\nStep 2: Cleaning data...")
-        cleaner = DataCleaner()
-        cleaner.main()
+        cleaner_main()
     else:
         print("Step 2: Skipping cleaning")
     
     # Step 3: Database Storage
     if store:
         print("\nStep 3: Storing in database...")
-        db = DatabaseManager()
-        db.connect()
-        try:
-            db.create_schema()
-            db.main()
-        finally:
-            db.close()
+        db_main()
     else:
         print("Step 3: Skipping database storage")
     
@@ -61,7 +53,7 @@ def run_pipeline(scrape: bool = True, clean: bool = True, store: bool = True):
 
 def main():
     """Main entry point with command-line arguments."""
-    parser = argparse.ArgumentParser(description='Zepto Data Pipeline')
+    parser = argparse.ArgumentParser(description='Books Data Pipeline')
     parser.add_argument('--skip-scrape', action='store_true', help='Skip scraping step')
     parser.add_argument('--skip-clean', action='store_true', help='Skip cleaning step')
     parser.add_argument('--skip-store', action='store_true', help='Skip database storage')
