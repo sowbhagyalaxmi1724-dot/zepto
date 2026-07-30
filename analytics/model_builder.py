@@ -18,11 +18,12 @@ from typing import Dict, List, Tuple
 class ModelBuilder:
     """Builds and trains predictive models."""
     
-    def __init__(self, random_state: int = 42):
+    def __init__(self, random_state: int = 42, verbose: bool = True):
         self.random_state = random_state
         self.models = {}
         self.best_model = None
         self.model_performance = {}
+        self.verbose = verbose
     
     def split_data(self, X: pd.DataFrame, y: pd.Series, test_size: float = 0.2) -> Tuple:
         """
