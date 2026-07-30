@@ -1,227 +1,176 @@
 """
-Document Processor Module for Support Assistant
-Ingests and chunks policy documents for RAG system.
+Document Processor: Loads, chunks, embeds, and stores documents in ChromaDB.
 """
 
 import os
-import re
 from typing import List, Dict
-from pathlib import Path
+from sentence_transformers import SentenceTransformer
+import chromadb
+from chromadb.config import Settings
 
 
 class DocumentProcessor:
-    """Processes and chunks policy documents for RAG."""
+    """Process documents for RAG pipeline."""
     
-    def __init__(self, documents_dir: str = "documents"):
-        self.documents_dir = documents_dir
-        self.documents = []
-        self.chunks = []
-    
-    def load_documents(self) -> List[Dict]:
-        """
-        Load all markdown documents from the documents directory.
+    def __init__(self, docs_dir: str = "docs", chunk_size: int = 500, chunk_overlap: int = 50):
+        self.docs_dir = docs_dir
+        self.chunk_size = chunk_size
+        self.chunk_overlap = chunk_overlap
+        self.model = SentenceTransformer('all-MiniLM-L6-v2')
+        self.chroma_client = chromadb.PersistentClient(path="./chroma_db")
+        self.collection = None
         
-        Returns:
-            List of document dictionaries with metadata
-        """
+    def load_documents(self) -> List[Dict[str, str]]:
+        """Load all documents from the docs directory."""
         documents = []
-        doc_path = Path(self.documents_dir)
-        
-        if not doc_path.exists():
-            print(f"Documents directory {self.documents_dir} not found")
-            return documents
-        
-        for file_path in doc_path.glob("*.md"):
-            with open(file_path, 'r', encoding='utf-8') as f:
-                content = f.read()
-            
-            documents.append({
-                'filename': file_path.name,
-                'title': self._extract_title(content),
-                'content': content,
-                'path': str(file_path)
-            })
-        
-        self.documents = documents
-        print(f"Loaded {len(documents)} documents from {self.documents_dir}")
+        for i in range(1, 9):
+            doc_path = os.path.join(self.docs_dir, f"doc_{i:02d}.txt")
+            if os.path.exists(doc_path):
+                with open(doc_path, 'r', encoding='utf-8') as f:
+                    content = f.read().strip()
+                    documents.append({
+                        'id': f"doc_{i:02d}",
+                        'content': content
+                    })
         return documents
     
-    def _extract_title(self, content: str) -> str:
-        """Extract the title from markdown content."""
-        first_line = content.split('\n')[0]
-        if first_line.startswith('#'):
-            return first_line.lstrip('#').strip()
-        return "Untitled Document"
-    
-    def chunk_documents(self, chunk_size: int = 500, chunk_overlap: int = 50) -> List[Dict]:
-        """
-        Split documents into chunks for embedding and retrieval.
-        
-        Args:
-            chunk_size: Maximum characters per chunk
-            chunk_overlap: Number of characters to overlap between chunks
-            
-        Returns:
-            List of chunk dictionaries
-        """
-        chunks = []
-        
-        for doc in self.documents:
-            doc_chunks = self._chunk_text(doc['content'], chunk_size, chunk_overlap)
-            
-            for i, chunk_text in enumerate(doc_chunks):
-                chunks.append({
-                    'chunk_id': f"{doc['filename']}_{i}",
-                    'document_title': doc['title'],
-                    'document_source': doc['filename'],
-                    'chunk_index': i,
-                    'content': chunk_text,
-                    'metadata': {
-                        'filename': doc['filename'],
-                        'title': doc['title'],
-                        'chunk_index': i
-                    }
-                })
-        
-        self.chunks = chunks
-        print(f"Created {len(chunks)} chunks from {len(self.documents)} documents")
-        return chunks
-    
-    def _chunk_text(self, text: str, chunk_size: int, chunk_overlap: int) -> List[str]:
-        """
-        Split text into chunks with overlap.
-        
-        Args:
-            text: Text to chunk
-            chunk_size: Maximum characters per chunk
-            chunk_overlap: Number of characters to overlap
-            
-        Returns:
-            List of text chunks
-        """
-        # Split by headers first to preserve document structure
-        sections = re.split(r'\n#{1,3}\s+', text)
-        
-        chunks = []
-        current_chunk = ""
-        
-        for section in sections:
-            # If section is small enough, add to current chunk
-            if len(current_chunk) + len(section) <= chunk_size:
-                current_chunk += section + "\n\n"
-            else:
-                # Save current chunk if it exists
-                if current_chunk:
-                    chunks.append(current_chunk.strip())
-                
-                # If section is larger than chunk_size, split it
-                if len(section) > chunk_size:
-                    sub_chunks = self._split_large_text(section, chunk_size, chunk_overlap)
-                    chunks.extend(sub_chunks)
-                    current_chunk = ""
-                else:
-                    current_chunk = section + "\n\n"
-        
-        # Add final chunk
-        if current_chunk:
-            chunks.append(current_chunk.strip())
-        
-        return chunks
-    
-    def _split_large_text(self, text: str, chunk_size: int, chunk_overlap: int) -> List[str]:
-        """Split large text into overlapping chunks."""
+    def chunk_document(self, doc: Dict[str, str]) -> List[Dict[str, str]]:
+        """Chunk a single document with overlap."""
+        content = doc['content']
         chunks = []
         start = 0
+        chunk_id = 0
         
-        while start < len(text):
-            end = start + chunk_size
-            chunk = text[start:end]
-            chunks.append(chunk)
-            start = end - chunk_overlap
-        
+        while start < len(content):
+            end = start + self.chunk_size
+            chunk_content = content[start:end]
+            
+            chunks.append({
+                'chunk_id': f"{doc['id']}_chunk_{chunk_id:03d}",
+                'doc_id': doc['id'],
+                'content': chunk_content
+            })
+            
+            start = end - self.chunk_overlap
+            chunk_id += 1
+            
         return chunks
     
-    def clean_chunks(self) -> List[Dict]:
-        """Clean chunks by removing empty content and excessive whitespace."""
-        cleaned_chunks = []
+    def chunk_all_documents(self, documents: List[Dict[str, str]]) -> List[Dict[str, str]]:
+        """Chunk all documents."""
+        all_chunks = []
+        for doc in documents:
+            chunks = self.chunk_document(doc)
+            all_chunks.extend(chunks)
+        return all_chunks
+    
+    def embed_chunks(self, chunks: List[Dict[str, str]]) -> List[List[float]]:
+        """Embed chunks using sentence-transformers."""
+        texts = [chunk['content'] for chunk in chunks]
+        embeddings = self.model.encode(texts, show_progress_bar=True)
+        return embeddings.tolist()
+    
+    def store_in_chromadb(self, chunks: List[Dict[str, str]], embeddings: List[List[float]]):
+        """Store chunks and embeddings in ChromaDB."""
+        # Delete existing collection if it exists
+        try:
+            self.chroma_client.delete_collection("zepto_policies")
+        except:
+            pass
         
-        for chunk in self.chunks:
-            # Remove excessive whitespace
-            content = re.sub(r'\s+', ' ', chunk['content']).strip()
-            
-            # Filter out very short chunks
-            if len(content) > 50:  # Minimum 50 characters
-                chunk['content'] = content
-                cleaned_chunks.append(chunk)
+        # Create new collection
+        self.collection = self.chroma_client.create_collection(
+            name="zepto_policies",
+            metadata={"description": "Zepto policy documents"}
+        )
         
-        self.chunks = cleaned_chunks
-        print(f"Cleaned to {len(cleaned_chunks)} valid chunks")
-        return cleaned_chunks
-    
-    def save_chunks(self, output_file: str = "chunks.json"):
-        """Save chunks to JSON file."""
-        import json
+        # Prepare data for ChromaDB
+        ids = [chunk['chunk_id'] for chunk in chunks]
+        documents = [chunk['content'] for chunk in chunks]
+        metadatas = [{'doc_id': chunk['doc_id']} for chunk in chunks]
         
-        with open(output_file, 'w', encoding='utf-8') as f:
-            json.dump(self.chunks, f, indent=2)
+        # Add to collection
+        self.collection.add(
+            ids=ids,
+            documents=documents,
+            metadatas=metadatas,
+            embeddings=embeddings
+        )
         
-        print(f"Chunks saved to {output_file}")
+        print(f"Stored {len(chunks)} chunks in ChromaDB collection 'zepto_policies'")
     
-    def load_chunks(self, input_file: str = "chunks.json") -> List[Dict]:
-        """Load chunks from JSON file."""
-        import json
+    def process_and_store(self):
+        """Complete pipeline: load, chunk, embed, store."""
+        print("=" * 80)
+        print("DOCUMENT PROCESSING PIPELINE")
+        print("=" * 80)
         
-        with open(input_file, 'r', encoding='utf-8') as f:
-            self.chunks = json.load(f)
+        # Load documents
+        print("\nLoading documents...")
+        documents = self.load_documents()
+        print(f"Loaded {len(documents)} documents")
         
-        print(f"Loaded {len(self.chunks)} chunks from {input_file}")
-        return self.chunks
-    
-    def get_chunk_summary(self) -> Dict:
-        """Get summary statistics about chunks."""
-        if not self.chunks:
-            return {}
+        # Chunk documents
+        print("\nChunking documents...")
+        chunks = self.chunk_all_documents(documents)
+        print(f"Created {len(chunks)} chunks")
         
-        chunk_lengths = [len(chunk['content']) for chunk in self.chunks]
+        # Embed chunks
+        print("\nEmbedding chunks with all-MiniLM-L6-v2...")
+        embeddings = self.embed_chunks(chunks)
+        print(f"Generated {len(embeddings)} embeddings (dimension: {len(embeddings[0])})")
         
-        return {
-            'total_chunks': len(self.chunks),
-            'total_documents': len(self.documents),
-            'avg_chunk_length': sum(chunk_lengths) / len(chunk_lengths),
-            'min_chunk_length': min(chunk_lengths),
-            'max_chunk_length': max(chunk_lengths),
-            'documents': [doc['title'] for doc in self.documents]
-        }
-
-
-def main():
-    """Main execution function."""
-    processor = DocumentProcessor()
+        # Store in ChromaDB
+        print("\nStoring in ChromaDB...")
+        self.store_in_chromadb(chunks, embeddings)
+        
+        print("\n" + "=" * 80)
+        print("PROCESSING COMPLETE")
+        print("=" * 80)
+        
+        return chunks, embeddings
     
-    # Load documents
-    processor.load_documents()
-    
-    if not processor.documents:
-        print("No documents found to process")
-        return
-    
-    # Chunk documents
-    processor.chunk_documents(chunk_size=500, chunk_overlap=50)
-    
-    # Clean chunks
-    processor.clean_chunks()
-    
-    # Save chunks
-    processor.save_chunks()
-    
-    # Print summary
-    summary = processor.get_chunk_summary()
-    print("\n=== Chunk Summary ===")
-    print(f"Total Documents: {summary['total_documents']}")
-    print(f"Total Chunks: {summary['total_chunks']}")
-    print(f"Average Chunk Length: {summary['avg_chunk_length']:.0f} characters")
-    print(f"Documents: {', '.join(summary['documents'])}")
+    def query_chromadb(self, query_text: str, n_results: int = 3) -> List[Dict]:
+        """Query ChromaDB for similar chunks."""
+        if self.collection is None:
+            self.collection = self.chroma_client.get_collection("zepto_policies")
+        
+        # Embed query
+        query_embedding = self.model.encode([query_text]).tolist()
+        
+        # Query ChromaDB
+        results = self.collection.query(
+            query_embeddings=query_embedding,
+            n_results=n_results
+        )
+        
+        # Format results
+        formatted_results = []
+        for i in range(len(results['ids'][0])):
+            formatted_results.append({
+                'chunk_id': results['ids'][0][i],
+                'content': results['documents'][0][i],
+                'metadata': results['metadatas'][0][i],
+                'distance': results['distances'][0][i]
+            })
+        
+        return formatted_results
 
 
 if __name__ == "__main__":
-    main()
+    processor = DocumentProcessor()
+    processor.process_and_store()
+    
+    # Test query
+    print("\n" + "=" * 80)
+    print("TEST QUERY")
+    print("=" * 80)
+    test_query = "What is the delivery policy?"
+    results = processor.query_chromadb(test_query, n_results=3)
+    print(f"\nQuery: {test_query}")
+    print(f"\nTop {len(results)} results:")
+    for i, result in enumerate(results, 1):
+        print(f"\n{i}. Chunk ID: {result['chunk_id']}")
+        print(f"   Document: {result['metadata']['doc_id']}")
+        print(f"   Distance: {result['distance']:.4f}")
+        print(f"   Content: {result['content'][:200]}...")

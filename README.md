@@ -31,10 +31,13 @@ zepto-ai-platform/
 │   ├── requirements.txt    # Python dependencies
 │   └── README.md          # Module documentation
 ├── support_assistant/      # GenAI support assistant
-│   ├── documents/         # Policy documents (Markdown)
-│   ├── document_processor.py  # Document ingestion and chunking
-│   ├── embedding_store.py # Vector embeddings and FAISS index
-│   ├── qa_system.py       # RAG-based Q&A system
+│   ├── docs/              # Policy documents (TXT files - 8 documents)
+│   ├── document_processor.py  # Document ingestion, chunking, embedding, ChromaDB storage
+│   ├── prompt_template.py # Structured prompt template with role-context-task-format-length
+│   ├── rag_graph.py       # LangGraph implementation with MOCK_LLM toggle
+│   ├── main.py            # FastAPI application with POST /ask endpoint
+│   ├── chroma_db/         # ChromaDB vector database (persistent storage)
+│   ├── Dockerfile         # Container configuration
 │   ├── requirements.txt   # Python dependencies
 │   └── README.md         # Module documentation
 └── README.md             # This file
@@ -103,30 +106,42 @@ python 02_modeling.py
 ```
 
 ### 3. Support Assistant Module (`/support_assistant`)
-**Purpose**: GenAI support assistant answering policy questions using RAG.
+**Purpose**: GenAI support assistant answering policy questions using RAG with LangGraph orchestration.
 
 **Key Features**:
-- RAG (Retrieval-Augmented Generation) architecture
-- Policy documents stored in human-readable Markdown
-- Semantic search with sentence-transformers embeddings
-- Fast vector similarity search with FAISS
-- Grounded answers with source attribution
-- Interactive Q&A interface
+- RAG (Retrieval-Augmented Generation) architecture with LangGraph
+- 8 Zepto policy documents (delivery, returns, membership, tracking, cancellation, damaged items, gift cards, support hours)
+- LangGraph StateGraph with 3 nodes: classify_intent, retrieve_and_answer, direct_answer
+- MOCK_LLM toggle: deterministic mock mode (graded baseline) + optional real LLM extension
+- ChromaDB for vector storage (persistent)
+- sentence-transformers (all-MiniLM-L6-v2) for embeddings
+- FastAPI REST API with POST /ask endpoint
+- Pydantic-validated JSON responses (answer/sources/confidence)
+- Docker containerization support
 
 **Design Decisions**:
-- **Architecture**: RAG for accurate, grounded answers (no hallucination)
-- **Embeddings**: all-MiniLM-L6-v2 - fast, free, high-quality model
-- **Vector Store**: FAISS IndexFlatIP for efficient cosine similarity search
-- **Documents**: Markdown format for readability and version control
-- **Chunking**: 500-character chunks with 50-character overlap for context preservation
-- **No API Costs**: Uses only free, open-source tools
+- **Architecture**: LangGraph for orchestration, ChromaDB for vector storage, FastAPI for serving
+- **MOCK_LLM Toggle**: Default (MOCK_LLM=1) uses keyword heuristic and canned answers - fully deterministic and offline (graded baseline)
+- **Embeddings**: all-MiniLM-L6-v2 - fast, free, high-quality model (384 dimensions)
+- **Vector Store**: ChromaDB persistent client for efficient cosine similarity search
+- **Documents**: TXT format with exact specified content (8 documents)
+- **Chunking**: 500-character chunks with 50-character overlap
+- **Prompt Template**: Structured role-context-task-format-length skeleton with negative constraint and few-shot examples
+- **No API Costs**: Uses only free, open-source tools for graded baseline
 
 **Run Instructions**:
 ```bash
 cd support_assistant
 pip install -r requirements.txt
-python qa_system.py  # Build system and run demo questions
-python qa_system.py --interactive  # Interactive Q&A mode
+python document_processor.py  # Build vector database (first time only)
+uvicorn main:app --host 0.0.0.0 --port 7860  # Run FastAPI server
+```
+
+**Docker Deployment**:
+```bash
+cd support_assistant
+docker build -t zepto-support-assistant .
+docker run -p 7860:7860 zepto-support-assistant
 ```
 
 ## Setup Instructions
@@ -165,7 +180,8 @@ python 02_modeling.py
 # 3. Run support assistant (independent module)
 cd ../support_assistant
 pip install -r requirements.txt
-python qa_system.py
+python document_processor.py  # Build vector database (first time only)
+uvicorn main:app --host 0.0.0.0 --port 7860  # Run FastAPI server
 ```
 
 ## Design Decisions Summary
@@ -180,13 +196,13 @@ The modules demonstrate different AI/ML capabilities:
 All modules use free, open-source tools:
 - **Data Pipeline**: requests, BeautifulSoup, pandas, SQLAlchemy, SQLite
 - **Analytics**: pandas, scikit-learn, matplotlib, seaborn, imbalanced-learn, joblib
-- **Support Assistant**: sentence-transformers, FAISS, numpy
+- **Support Assistant**: FastAPI, Uvicorn, Pydantic, sentence-transformers, ChromaDB
 
 ### No Paid Services
 Every external service used has a free path:
 - books.toscrape.com: Completely free website for web scraping practice, no authentication required
 - sentence-transformers: Open-source, Apache 2.0 licensed
-- FAISS: Open-source, MIT licensed
+- ChromaDB: Open-source, Apache 2.0 licensed
 - All other libraries: Open-source with permissive licenses
 
 ### Data Flow Architecture
@@ -219,11 +235,14 @@ Support Assistant: RAG Architecture → Vector Search → Q&A (Independent)
 - **Pipeline Persistence**: Complete pipeline saved with joblib
 
 ### Support Assistant
-- **RAG Architecture**: Grounded answers from actual documents
-- **Semantic Search**: High-quality embeddings for relevance
-- **Fast Retrieval**: Sub-millisecond search with FAISS
-- **Source Attribution**: All answers cite source documents
-- **Interactive**: Real-time question answering
+- **LangGraph Orchestration**: 3-node graph (classify_intent, retrieve_and_answer, direct_answer)
+- **MOCK_LLM Toggle**: Deterministic mock mode (graded baseline) + optional real LLM extension
+- **ChromaDB Storage**: Persistent vector database for embeddings
+- **Semantic Search**: High-quality embeddings with all-MiniLM-L6-v2
+- **FastAPI REST API**: POST /ask endpoint with Pydantic validation
+- **Structured Prompt**: Role-context-task-format-length skeleton with negative constraint and few-shot examples
+- **Docker Support**: Containerized deployment ready
+- **Source Attribution**: All answers cite chunk/document IDs
 
 ## Output Files
 
@@ -247,9 +266,9 @@ Support Assistant: RAG Architecture → Vector Search → Q&A (Independent)
 - `analytics/residual_plot.png` - Regression residual plot
 
 ### Support Assistant Outputs
-- `support_assistant/chunks.json` - Document chunks
-- `support_assistant/embeddings.npy` - Vector embeddings
-- `support_assistant/faiss_index.bin` - FAISS index
+- `support_assistant/docs/doc_01.txt` through `docs/doc_08.txt` - 8 Zepto policy documents
+- `support_assistant/chroma_db/` - ChromaDB persistent vector database
+- `support_assistant/Dockerfile` - Container configuration
 
 ## Git Workflow
 

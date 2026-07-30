@@ -9,8 +9,8 @@ import matplotlib
 matplotlib.use('Agg')  # Use non-interactive backend to avoid threading issues
 import matplotlib.pyplot as plt
 import seaborn as sns
-from sklearn.model_selection import train_test_split, GridSearchCV, StratifiedKFold
-from sklearn.preprocessing import StandardScaler, LabelEncoder, OneHotEncoder
+from sklearn.model_selection import train_test_split, GridSearchCV
+from sklearn.preprocessing import StandardScaler, OneHotEncoder
 from sklearn.compose import ColumnTransformer
 from sklearn.pipeline import Pipeline
 from sklearn.impute import SimpleImputer
@@ -51,8 +51,8 @@ def stratified_split(df):
     # Check class balance
     class_balance = df['survived'].value_counts(normalize=True)
     print(f"\n--- Class Balance ---")
-    print(f"Survived: {class_balance[1]:.2%}")
-    print(f"Did Not Survive: {class_balance[0]:.2%}")
+    print(f"Survived: {class_balance.get(1, 0):.2%}")
+    print(f"Did Not Survive: {class_balance.get(0, 0):.2%}")
     
     print("\nJustification for stratification:")
     print("The dataset has class imbalance (62% did not survive, 38% survived).")
@@ -349,13 +349,29 @@ def regression_task(df):
     X_reg = df_reg[feature_cols].copy()
     y_reg = df_reg['fare']
     
-    # Handle categorical features
-    X_reg = pd.get_dummies(X_reg, columns=['pclass'], drop_first=True)
-    
-    # Split data
+    # Split data first to avoid feature mismatch
     X_train_reg, X_test_reg, y_train_reg, y_test_reg = train_test_split(
         X_reg, y_reg, test_size=0.2, random_state=42
     )
+    
+    # Handle categorical features with OneHotEncoder for consistency
+    from sklearn.preprocessing import OneHotEncoder
+    encoder = OneHotEncoder(handle_unknown='ignore', sparse_output=False, drop='first')
+    
+    # Fit on training data only, transform both train and test
+    pclass_train_encoded = encoder.fit_transform(X_train_reg[['pclass']])
+    pclass_test_encoded = encoder.transform(X_test_reg[['pclass']])
+    
+    # Get feature names
+    pclass_feature_names = encoder.get_feature_names_out(['pclass'])
+    
+    # Create DataFrames with encoded features
+    pclass_train_df = pd.DataFrame(pclass_train_encoded, columns=pclass_feature_names, index=X_train_reg.index)
+    pclass_test_df = pd.DataFrame(pclass_test_encoded, columns=pclass_feature_names, index=X_test_reg.index)
+    
+    # Drop original pclass and add encoded features
+    X_train_reg = X_train_reg.drop(columns=['pclass']).join(pclass_train_df)
+    X_test_reg = X_test_reg.drop(columns=['pclass']).join(pclass_test_df)
     
     # Train model
     model = LinearRegression()
@@ -450,16 +466,30 @@ def create_comparison_table(results, regression_metrics):
     print("=" * 80)
     
     best_classifier = max(results.items(), key=lambda x: x[1]['f1'])
-    print(f"\nRecommended Classifier: {best_classifier[0]}")
+    best_name = best_classifier[0]
+    best_metrics = best_classifier[1]
+    
+    print(f"\nRecommended Classifier: {best_name}")
     print(f"Reasoning:")
-    print(f"- F1 Score: {best_classifier[1]['f1']:.4f} (best balance of precision and recall)")
-    print(f"- ROC AUC: {best_classifier[1]['roc_auc']:.4f} (strong discriminative ability)")
-    print(f"- Accuracy: {best_classifier[1]['accuracy']:.4f} (good overall performance)")
+    print(f"- F1 Score: {best_metrics['f1']:.4f} (best balance of precision and recall)")
+    print(f"- ROC AUC: {best_metrics['roc_auc']:.4f} (strong discriminative ability)")
+    print(f"- Accuracy: {best_metrics['accuracy']:.4f} (good overall performance)")
     print()
-    print("Random Forest is recommended as it provides the best balance of precision")
-    print("and recall, indicating it effectively identifies survivors while minimizing")
-    print("false positives. Its ensemble nature also provides robustness against")
-    print("overfitting compared to individual decision trees.")
+    
+    # Dynamic recommendation based on actual best classifier
+    if best_name == 'Random Forest':
+        print("Random Forest is recommended as it provides the best balance of precision")
+        print("and recall, indicating it effectively identifies survivors while minimizing")
+        print("false positives. Its ensemble nature also provides robustness against")
+        print("overfitting compared to individual decision trees.")
+    elif best_name == 'Logistic Regression':
+        print("Logistic Regression is recommended as it provides the best balance of")
+        print("precision and recall with strong interpretability. It offers probabilistic")
+        print("predictions and is less prone to overfitting on smaller datasets.")
+    elif best_name == 'Decision Tree':
+        print("Decision Tree is recommended as it provides the best balance of precision")
+        print("and recall with excellent interpretability. The tree structure allows for")
+        print("easy understanding of decision rules and feature importance.")
     
     return classification_df, regression_df
 

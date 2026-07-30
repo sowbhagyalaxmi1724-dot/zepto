@@ -23,7 +23,17 @@ def load_and_save_titanic():
     print("=" * 80)
     
     # Load dataset via seaborn (this requires internet on first run, then uses cache)
-    df = sns.load_dataset('titanic')
+    try:
+        df = sns.load_dataset('titanic')
+    except Exception as e:
+        print(f"Failed to load dataset from seaborn: {e}")
+        # Try to load from existing CSV as fallback
+        import os
+        if os.path.exists('titanic.csv'):
+            print("Loading from existing titanic.csv fallback")
+            df = pd.read_csv('titanic.csv')
+        else:
+            raise RuntimeError("Cannot load Titanic dataset: seaborn failed and no CSV fallback exists")
     
     # Save immediately as offline fallback
     df.to_csv("titanic.csv", index=False)
@@ -82,7 +92,14 @@ def handle_missing_values(df, missing_pct):
             if df_cleaned[col].dtype in ['int64', 'float64']:
                 df_cleaned[col] = df_cleaned[col].fillna(df_cleaned[col].median())
             else:
-                df_cleaned[col] = df_cleaned[col].fillna(df_cleaned[col].mode()[0])
+                mode_val = df_cleaned[col].mode()
+                if len(mode_val) > 0:
+                    df_cleaned[col] = df_cleaned[col].fillna(mode_val[0])
+                else:
+                    # If mode is empty, use most frequent value from original df
+                    original_mode = df[col].mode()
+                    if len(original_mode) > 0:
+                        df_cleaned[col] = df_cleaned[col].fillna(original_mode[0])
         else:
             # Over 30% missing → drop column or encode as category
             print(f"{col}: {pct:.2f}% missing → DROP COLUMN (over 30% threshold)")
@@ -147,7 +164,8 @@ def univariate_analysis(df):
     # Fare statistics for skewness
     fare_mean = df['fare'].mean()
     fare_median = df['fare'].median()
-    fare_mode = df['fare'].mode()[0]
+    fare_mode_val = df['fare'].mode()
+    fare_mode = fare_mode_val[0] if len(fare_mode_val) > 0 else fare_median
     
     print(f"\n--- Fare Statistics ---")
     print(f"Mean: {fare_mean:.2f}")
@@ -288,6 +306,9 @@ def multivariate_data_story(df):
     plt.savefig('multivariate_data_story.png', dpi=300, bbox_inches='tight')
     print("Multivariate data story saved to multivariate_data_story.png")
     plt.close()
+    
+    # Clean up temporary columns
+    df = df.drop(columns=['survived_str', 'family_size'], errors='ignore')
     
     # Print interpretations
     print("\n--- Chart Interpretations ---")
