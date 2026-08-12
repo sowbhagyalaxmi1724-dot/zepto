@@ -319,3 +319,4 @@ This project is submitted for academic evaluation. All code is original work usi
 ## Contact
 
 For questions about this project, please refer to the module-specific README files or the assignment documentation.
+## GitHub Publishing\n\nThis repository now includes a feature branch workflow with explicit commits and merge history for demonstration purposes.\n
