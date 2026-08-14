@@ -3,6 +3,7 @@
 ## Overview
 This module implements a comprehensive analytics pipeline for the Titanic dataset, demonstrating the complete machine learning workflow from data profiling and exploratory analysis to predictive modeling and evaluation. The pipeline is structured as two sequential stages: EDA (01_eda.py) followed by modeling (02_modeling.py), ensuring the dataset is loaded exactly once and all subsequent steps build on the same cleaned data.
 
+
 ## Design Decisions
 
 ### Data Source
