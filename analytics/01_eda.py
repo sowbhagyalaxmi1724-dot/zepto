@@ -1,6 +1,7 @@
 """
 Part A - Profiling, cleaning, and the data story for Titanic dataset.
 Loads dataset once, profiles it, cleans it, saves titanic.csv, and produces EDA analysis.
+
 """
 
 import pandas as pd
